@@ -1,7 +1,13 @@
-from flask import Flask, request, redirect, url_for,render_template
+from flask import Flask, request, redirect, url_for,render_template, send_file
 from sklearn.impute import KNNImputer
 from sklearn.preprocessing import LabelEncoder
 from scipy.stats.mstats import winsorize
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score, r2_score
+import os
 import seaborn as sns
 import pandas as pd 
 import numpy as np
@@ -67,6 +73,12 @@ def index():
         new_data = outlier(new_data,outlier_method)
         data_descrip = data.describe()
         new_data_descrip = new_data.describe()
+
+        new_data_columns = new_data.columns.tolist()
+
+        new_data.to_csv('static/outputcsv.csv', index=False)
+
+        new_data.to_excel('static/outputexcel.xlsx', index=False)
         # Table headers
         html_output = "<table border='1'><tr><th>Column</th><th>Category</th><th>Encoded</th></tr>"
         
@@ -96,5 +108,122 @@ def index():
         sns.heatmap(corr, annot=True, cmap='coolwarm')
         plt.savefig('static/images/corr.png', bbox_inches='tight')
         plt.close()
-    return render_template('output.html',margin_of_error = margin_errors_df.to_html(), encoding_mapping = html_output,missing_method = missing_method,outlier_method = outlier_method,bef_html = data_descrip.to_html(), aft_html = new_data_descrip.to_html())
+    return render_template('output.html',new_data_columns = new_data_columns, margin_of_error = margin_errors_df.to_html(), encoding_mapping = html_output,missing_method = missing_method,outlier_method = outlier_method,bef_html = data_descrip.to_html(), aft_html = new_data_descrip.to_html())
+@app.route('/process', methods=['POST','GET'])
+def process():
+    new_data=pd.read_csv('static/outputcsv.csv')
+    try:
+        # Get user selections
+        x_cols = request.form.getlist('x_cols')
+        y_col = request.form.get('y_cols')
+        model_choice = request.form.get('model')
+        graph = request.form['graph']
+
+        # Remove Y from X if selected accidentally
+        if y_col in x_cols:
+            x_cols.remove(y_col)
+
+        # Prepare data
+        X = new_data[x_cols]
+        y = new_data[y_col]
+
+        # Split
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+        # Validate target type
+        is_classification = model_choice in ['logistic_regression', 'random_forest', 'svm']
+        if is_classification and y.dtype.kind in ['i', 'f']:  # Numeric Y
+            # Check if Y is actually continuous (more than 10 unique values = likely regression)
+            if len(y.unique()) > 10:
+                return "Error: Selected a classification model but Y seems continuous. Please choose a regression model."
+        if not is_classification and y.dtype.kind not in ['i', 'f']:
+            return "Error: Selected a regression model but Y is not numeric."
+
+        # Initialize model
+        if model_choice == 'linear_regression':
+            model = LinearRegression()
+            model.fit(X_train, y_train)
+            y_pred = model.predict(X_test)
+            score = r2_score(y_test, y_pred)
+            result = f"Linear Regression R² Score: {score:.4f}"
+
+        elif model_choice == 'logistic_regression':
+            model = LogisticRegression(max_iter=1000)
+            model.fit(X_train, y_train)
+            y_pred = model.predict(X_test)
+            score = accuracy_score(y_test, y_pred)
+            result = f"Logistic Regression Accuracy: {score:.4f}"
+
+        elif model_choice == 'random_forest':
+            model = RandomForestClassifier(n_estimators=100, random_state=42)
+            model.fit(X_train, y_train)
+            y_pred = model.predict(X_test)
+            score = accuracy_score(y_test, y_pred)
+            result = f"Random Forest Accuracy: {score:.4f}"
+
+        elif model_choice == 'svm':
+            model = SVC()
+            model.fit(X_train, y_train)
+            y_pred = model.predict(X_test)
+            score = accuracy_score(y_test, y_pred)
+            result = f"SVM Accuracy: {score:.4f}"
+
+        else:
+            result = "Invalid model choice."
+
+        return render_template('result.html', result = result)
+
+    except ValueError as ve:
+        return f"ValueError: {ve}"
+    except Exception as e:
+        return f"Error: {e}"
+@app.route('/generate_graph', methods = ['POST','GET'])
+def generate_graph():
+    new_data=pd.read_csv('static/outputcsv.csv')
+    x_col = request.form.get('graph_x_cols')
+    y_col = request.form.get('graph_y_cols')
+    graph_type = request.form.get('graph_type')
+
+    # Validate columns
+    if x_col not in new_data.columns or y_col not in new_data.columns:
+        return "Invalid column selection"
+
+    # Path for saving graph
+    graph_path = os.path.join('static', 'images', 'generated_graph.png')
+
+    # Create graph
+    plt.figure(figsize=(8, 6))
+    
+    try:
+        if graph_type == 'line':
+            plt.plot(new_data[x_col], new_data[y_col], marker='o')
+        elif graph_type == 'bar':
+            plt.bar(new_data[x_col], new_data[y_col])
+        elif graph_type == 'scatter':
+            plt.scatter(new_data[x_col], new_data[y_col])
+        elif graph_type == 'histogram':
+            plt.hist(new_data[x_col], bins=10, alpha=0.7, label=x_col)
+            plt.hist(new_data[y_col], bins=10, alpha=0.7, label=y_col)
+            plt.legend()
+        elif graph_type == 'pie':
+            # For pie chart, only one column makes sense, so we'll use y_col
+            data_counts = new_data[y_col].value_counts()
+            plt.pie(data_counts, labels=data_counts.index, autopct='%1.1f%%')
+        else:
+            return "Unsupported graph type selected"
+    except Exception as e:
+        return f"Error generating graph: {e}"
+
+    # Labels and title
+    plt.xlabel(x_col)
+    plt.ylabel(y_col)
+    plt.title(f"{graph_type.capitalize()} Chart of {y_col} vs {x_col}")
+
+    # Save and close
+    plt.tight_layout()
+    plt.savefig(graph_path)
+    plt.close()
+
+    return render_template('result.html', graph_img=graph_path)
+
 app.run(debug=True)

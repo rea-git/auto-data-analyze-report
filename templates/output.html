@@ -11,6 +11,77 @@
     <h1>methods used:</h1>
     <h2>Outlier method</h2> <h3>{{outlier_method}}</h3>
     <h2>missing value method</h2> <h3>{{missing_method}}</h3>
+
+    <h2>Download file</h2>
+    <a href="/static/outputcsv.csv" download="outputcsv.csv">Download CSV</a>
+    <a href="/static/outputexcel.xlsx" download="outputexcel.xlsx">Download Excel</a>
+
+        <div>
+        <form action="/process" method="POST">
+    <label for="x_cols">Select X columns:</label>
+    <select name="x_cols" multiple required>
+        {% for col in new_data_columns %}
+        <option value="{{ col }}">{{ col }}</option>
+        {% endfor %}
+    </select>
+<br> <br>
+
+    <label for="y_cols">Select Y columns:</label>
+    <select name="y_cols" required>
+        {% for col in new_data_columns %}
+        <option value="{{ col }}">{{ col }}</option>
+        {% endfor %}
+    </select>
+<br><br>
+     <label for="model">Select Machine Learning Model:</label>
+    <select name="model" required>
+        <option value="linear_regression">Linear Regression</option>
+        <option value="logistic_regression">Logistic Regression</option>
+        <option value="random_forest">Random Forest</option>
+        <option value="svm">Support Vector Machine</option>
+    </select>
+<br><br>
+
+    <button type="submit">Submit</button>
+</form>
+
+   </div>
+
+   <div>
+    <!-- Form for Graph Selection -->
+    <form method="POST" action="/generate_graph">
+        <h3>Select Columns and Graph Type</h3>
+
+        <label for="graph_x_cols">Select X column:</label>
+        <select name="graph_x_cols" required>
+            {% for col in new_data_columns %}
+            <option value="{{ col }}">{{ col }}</option>
+            {% endfor %}
+        </select>
+        <br><br>
+
+        <label for="graph_y_cols">Select Y column:</label>
+        <select name="graph_y_cols" required>
+            {% for col in new_data_columns %}
+            <option value="{{ col }}">{{ col }}</option>
+            {% endfor %}
+        </select>
+        <br><br>
+
+        <label for="graph_type">Select Graph Type:</label>
+        <select name="graph_type" required>
+            <option value="line">Line Chart</option>
+            <option value="bar">Bar Chart</option>
+            <option value="pie">Pie Chart</option>
+            <option value="scatter">Scatter Plot</option>
+            <option value="hist">Histogram</option>
+        </select>
+        <br><br>
+
+        <button type="submit">Generate Graph</button>
+    </form>
+</div>
+
 <h1>Statistical Description data</h1>
     <div class ='tables-row'>
     <h2>Raw data description</h2>
@@ -36,5 +107,7 @@
     <div>
         <img src="{{ url_for('static', filename='images/corr.png') }}" alt="Correlation Heatmap" height = '800px' width = '800px'>
     </div>
+
+
 </body>
 </html>
